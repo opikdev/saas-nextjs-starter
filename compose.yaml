@@ -1,0 +1,61 @@
+name: saas-nextjs-starter
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: app_owner
+      POSTGRES_PASSWORD: app_owner_dev_password
+      POSTGRES_DB: app
+    volumes:
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      # Over TCP, because the temporary server used during first-time setup only listens on a socket.
+      test: [CMD-SHELL, pg_isready -h 127.0.0.1 -U app_owner -d app]
+      interval: 2s
+      timeout: 3s
+      retries: 90
+
+  # Catches every email. Read them on http://localhost:8025.
+  mail:
+    image: axllent/mailpit:v1.31
+    ports:
+      - 127.0.0.1:${MAIL_PORT:-8025}:8025
+
+  # Builds the image that web reuses, so Compose builds it once.
+  migrate:
+    image: saas-nextjs-starter:local
+    build: .
+    read_only: true
+    command: [sh, -c, node migrate.mjs && node seed.mjs]
+    environment:
+      MIGRATION_DATABASE_URL: postgres://app_owner:app_owner_dev_password@db:5432/app
+      SEED_DEMO_DATA: "true"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    image: saas-nextjs-starter:local
+    pull_policy: never
+    read_only: true
+    tmpfs:
+      - /app/.next/cache:uid=1000,gid=1000
+    environment:
+      APP_URL: http://localhost:${WEB_PORT:-3000}
+      # For this machine only. Generate your own with: openssl rand -hex 32
+      AUTH_SECRET: ${AUTH_SECRET:-local-compose-secret-never-use-in-production}
+      DATABASE_URL: postgres://app_user:app_user_dev_password@db:5432/app
+      SMTP_URL: smtp://mail:1025
+      EMAIL_FROM: Notes <notes@localhost>
+    ports:
+      - 127.0.0.1:${WEB_PORT:-3000}:3000
+    depends_on:
+      mail:
+        condition: service_started
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  db-data:

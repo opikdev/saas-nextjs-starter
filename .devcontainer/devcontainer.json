@@ -1,0 +1,7 @@
+{
+  "name": "saas-nextjs-starter",
+  "build": { "dockerfile": "Dockerfile" },
+  "remoteUser": "node",
+  "forwardPorts": [3000],
+  "postCreateCommand": "pnpm install && pnpm exec playwright install chromium"
+}

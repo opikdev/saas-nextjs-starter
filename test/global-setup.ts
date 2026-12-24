@@ -1,0 +1,99 @@
+import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import pg from 'pg';
+import type { TestProject } from 'vitest/node';
+import { startPostgres } from '../scripts/postgres.ts';
+
+declare module 'vitest' {
+  export interface ProvidedContext {
+    databaseUrl: string;
+    ownerDatabaseUrl: string;
+  }
+}
+
+const initSql = readFileSync('docker/postgres/init.sql', 'utf8');
+const minimumServerVersion = 180_000;
+
+interface TestDatabase {
+  ownerUrl: string;
+  teardown: () => Promise<void>;
+}
+
+async function startLocalPostgres(): Promise<TestDatabase> {
+  const folder = await mkdtemp(join(tmpdir(), 'app-test-'));
+  const postgres = await startPostgres(join(folder, 'postgres'), { durable: false });
+  return {
+    ownerUrl: postgres.ownerUrl,
+    teardown: async () => {
+      await postgres.stop();
+      await rm(folder, { recursive: true, force: true });
+    },
+  };
+}
+
+async function createTemporaryDatabase(adminUrl: string): Promise<TestDatabase> {
+  const name = `app_test_${randomBytes(6).toString('hex')}`;
+  const admin = new pg.Client({ connectionString: adminUrl });
+  await admin.connect();
+  try {
+    const { rows } = await admin.query<{ version: number }>(
+      "select current_setting('server_version_num')::int as version",
+    );
+    if (!(Number(rows[0]?.version) >= minimumServerVersion)) {
+      throw new Error('TEST_DATABASE_URL must point to Postgres 18 or later, which has uuidv7().');
+    }
+    await admin.query(`create database ${name}`);
+  } finally {
+    await admin.end();
+  }
+
+  const url = new URL(adminUrl);
+  url.pathname = `/${name}`;
+  const owner = new pg.Client({ connectionString: url.toString() });
+  await owner.connect();
+  try {
+    await owner.query(initSql);
+  } finally {
+    await owner.end();
+  }
+
+  return {
+    ownerUrl: url.toString(),
+    teardown: async () => {
+      const cleanup = new pg.Client({ connectionString: adminUrl });
+      await cleanup.connect();
+      try {
+        await cleanup.query(`drop database if exists ${name} with (force)`);
+      } finally {
+        await cleanup.end();
+      }
+    },
+  };
+}
+
+export default async function setup(project: TestProject) {
+  const adminUrl = process.env.TEST_DATABASE_URL;
+  const database = adminUrl ? await createTemporaryDatabase(adminUrl) : await startLocalPostgres();
+
+  const appUrl = new URL(database.ownerUrl);
+  appUrl.username = 'app_user';
+  appUrl.password = 'app_user_dev_password';
+
+  try {
+    execFileSync('node', ['src/db/migrate.ts'], {
+      env: { ...process.env, MIGRATION_DATABASE_URL: database.ownerUrl },
+      stdio: 'inherit',
+    });
+  } catch (error) {
+    await database.teardown();
+    throw error;
+  }
+
+  project.provide('databaseUrl', appUrl.toString());
+  project.provide('ownerDatabaseUrl', database.ownerUrl);
+  return database.teardown;
+}
