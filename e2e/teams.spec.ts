@@ -63,6 +63,7 @@ test('deletes an account', async ({ page }) => {
   await field(page, 'Password to confirm').fill('wrong-password');
   await page.getByRole('button', { name: 'Delete account' }).click();
   await expect(page.getByText('That password is wrong.')).toBeVisible();
+  await expect(field(page, 'Password to confirm')).toBeFocused();
   await expectAccessible(page);
   await field(page, 'Password to confirm').fill(password);
   await page.getByRole('button', { name: 'Delete account' }).click();
