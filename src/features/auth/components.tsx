@@ -186,21 +186,13 @@ export function ChangePasswordForm() {
   );
 }
 
+// A plain form, so it works before the page's scripts load.
 export function SignOutButton() {
-  const [pending, setPending] = useState(false);
   return (
-    <Button
-      variant="ghost"
-      disabled={pending}
-      onClick={async () => {
-        setPending(true);
-        const { error } = await authClient.signOut();
-        // A full page load, so nothing from this account stays in memory.
-        if (error) setPending(false);
-        else window.location.assign('/');
-      }}
-    >
-      Sign out
-    </Button>
+    <form action="/sign-out" method="post">
+      <Button type="submit" variant="ghost">
+        Sign out
+      </Button>
+    </form>
   );
 }

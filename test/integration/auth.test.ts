@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { describe, expect, it, vi } from 'vitest';
+import { POST as signOut } from '@/app/sign-out/route';
 import { getDb } from '@/db/client';
 import { sessions, users } from '@/db/schema';
 import { getUser } from '@/features/auth/user';
@@ -21,6 +22,9 @@ vi.mock('@/lib/email', () => ({ sendEmailLater: vi.fn() }));
 
 const session = async (cookie: string) =>
   (await callAuth('/get-session', undefined, { cookie })).json();
+
+const pressSignOut = (headers: HeadersInit) =>
+  signOut(new Request('http://localhost:3000/sign-out', { method: 'POST', headers }));
 
 const changed = 'a-brand-new-password';
 
@@ -207,8 +211,27 @@ describe('sessions', () => {
 
   it('ends the session on the server at sign-out', async () => {
     const cookie = await signIn(await signUp());
-    await callAuth('/sign-out', {}, { cookie });
+    const response = await pressSignOut({ cookie, origin: 'http://localhost:3000' });
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe('/');
+    expect(response.headers.get('set-cookie')).toMatch(/session_token=;.*Max-Age=0/);
     expect(await session(cookie)).toBeNull();
+  });
+
+  it('can’t be ended by another site', async () => {
+    const cookie = await signIn(await signUp());
+    // Browsers leave the cookie out of a form that another site sends, but would obey the answer.
+    const requests: HeadersInit[] = [
+      { origin: 'https://evil.example' },
+      { origin: 'null' },
+      { cookie },
+    ];
+    for (const headers of requests) {
+      const response = await pressSignOut(headers);
+      expect(response.status).toBe(403);
+      expect(response.headers.get('set-cookie')).toBeNull();
+    }
+    expect(await session(cookie)).not.toBeNull();
   });
 
   it('are renewed by the browser check, not used up by a page', async () => {
