@@ -30,6 +30,19 @@ test('creates an account, signs out, and returns to the page asked for', async (
   await expect(page.getByRole('link', { name: 'Open the app' })).toBeVisible();
 });
 
+test('signs out before the page’s scripts load', async ({ page, browser }) => {
+  await createAccount(page);
+  const storageState = await page.context().storageState();
+  const context = await browser.newContext({ javaScriptEnabled: false, storageState });
+  const early = await context.newPage();
+  await early.goto('/settings');
+  await early.getByRole('button', { name: 'Sign out' }).click();
+  await expect(early).toHaveURL('/');
+  await context.close();
+  await page.goto('/settings');
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+});
+
 test('never leaves the app after sign-in', async ({ page }) => {
   const email = await createAccount(page);
   await page.context().clearCookies();

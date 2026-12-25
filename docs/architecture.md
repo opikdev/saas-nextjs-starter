@@ -12,6 +12,7 @@ One Next.js app serves the pages, the Server Actions, the auth endpoints, and St
 | `src/app/(app)/start/` | Where people land after signing in: their team, or the list of teams |
 | `src/app/api/stripe/webhook/`, `src/app/api/billing/return/` | Where Stripe reports changes, and sends people back |
 | `src/app/api/auth/` | Better Auth's endpoints |
+| `src/app/sign-out/` | Where the **Sign out** button posts. It's a plain form, so it works before the page's scripts load |
 | `src/app/healthz/`, `src/app/readyz/` | Health checks. `readyz` also checks the database |
 | `src/app/dev/` | The email inbox for development. `*.dev.tsx` files aren't in production builds |
 | `src/features/auth/` | Auth settings, forms, and `requireUser()` |
@@ -59,7 +60,7 @@ Deleting a team deletes its Stripe customer first, which ends the subscription. 
 
 ## How sign-in works
 
-[Better Auth](https://www.better-auth.com) handles accounts, with its tables in `src/db/schema.ts`. Forms call its endpoints under `/api/auth/`, so its rate limits and origin checks apply.
+[Better Auth](https://www.better-auth.com) handles accounts, with its tables in `src/db/schema.ts`. Forms call its endpoints under `/api/auth/`, so its rate limits and origin checks apply. Signing out has its own route, which checks the origin itself.
 
 - Sign-up asks for a name and an email address. The person chooses a password from the link in the email, which also confirms the address.
 - Sessions last 7 days from the last day of use. `KeepSignedIn` in the `(app)` layout renews them. Scripts can't read the cookie.
