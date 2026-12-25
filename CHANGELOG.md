@@ -4,6 +4,8 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-25
+
 ### Fixed
 
 - **Sign out** works before the page's scripts load. Until now, an early press did nothing, and the person stayed signed in.
