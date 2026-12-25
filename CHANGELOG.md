@@ -4,6 +4,8 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-25
+
 ### Fixed
 
 - After a wrong password, deleting an account moves focus back to the field, so screen readers read the message. The message no longer shows again when someone returns to the page.
