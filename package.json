@@ -1,6 +1,6 @@
 {
   "name": "saas-nextjs-starter",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "SaaS app in Next.js with accounts, teams, and Stripe subscriptions, that runs with one command",
   "license": "MIT",
